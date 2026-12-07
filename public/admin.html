@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Administrador</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-image: linear-gradient(rgba(15, 23, 42, 0.85), rgba(15, 23, 42, 0.85)), url('/fondo.jpg?v=3'); background-size: cover; background-position: center; background-attachment: fixed; color: white; font-family: 'Poppins', sans-serif; min-height: 100vh; padding: 15px; margin: 0; }
+        .glass-panel { background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 16px; padding: 20px; backdrop-filter: blur(5px); }
+        .metric-card { background: rgba(15, 23, 42, 0.85); border-radius: 12px; padding: 15px; text-align: center; border: 1px solid rgba(255,255,255,0.2); }
+        .metric-value { font-size: 20px; font-weight: 600; color: #10b981; }
+    </style>
+</head>
+<body>
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h3 class="m-0" style="text-shadow: 1px 1px 3px #000;">🛠️ Panel de Gestión</h3>
+        <a href="/" class="btn btn-outline-light btn-sm">Volver a la Web</a>
+    </div>
+
+    <div class="row mb-4 g-2">
+        <div class="col-6 col-md-3"><div class="metric-card"><p class="text-secondary mb-1 small">Recaudación Hoy</p><div class="metric-value" id="metric-hoy">$0</div></div></div>
+        <div class="col-6 col-md-3"><div class="metric-card"><p class="text-secondary mb-1 small">Reservas Activas</p><div class="metric-value" id="metric-reservas">0</div></div></div>
+        <div class="col-6 col-md-3"><div class="metric-card"><p class="text-secondary mb-1 small">Saldos Pendientes</p><div class="metric-value" style="color: #f59e0b;" id="metric-saldos">$0</div></div></div>
+        <div class="col-6 col-md-3"><div class="metric-card"><p class="text-secondary mb-1 small">Retenido</p><div class="metric-value" style="color: #ef4444;" id="metric-retenidos">$0</div></div></div>
+    </div>
+
+    <div class="glass-panel mb-4" id="panel-horarios">
+        <h5 class="mb-3">⏰ Horarios</h5>
+        <div class="row mb-3">
+            <div class="col-12 col-md-6">
+                <div class="input-group">
+                    <input type="time" id="nuevo-horario" class="form-control" style="background: #0f172a; color: white; border: 1px solid #334155;">
+                    <button class="btn btn-success" onclick="agregarHorario()">Agregar</button>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2" id="lista-horarios"></div>
+    </div>
+
+    <div class="glass-panel">
+        <h5 class="mb-3">📋 Turnos Ocupados</h5>
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle">
+                <thead><tr><th>Cancha</th><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Saldo</th><th>Acción</th></tr></thead>
+                <tbody id="tabla-reservas"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = '/api';
+        const token = localStorage.getItem('token');
+        const usuario = JSON.parse(localStorage.getItem('usuario'));
+
+        if (!token || (usuario.rol !== 'admin' && usuario.rol !== 'dueno')) {
+            alert('Acceso denegado.');
+            window.location.href = '/';
+        }
+
+        // Si es Dueño, ocultamos la gestión de horarios (esas son globales)
+        if (usuario.rol === 'dueno') {
+            document.getElementById('panel-horarios').style.display = 'none';
+        }
+
+        async function cargarDashboard() {
+            const res = await fetch(`${API_URL}/admin/dashboard`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const data = await res.json();
+            document.getElementById('metric-hoy').textContent = `$${data.ingresosHoy}`;
+            document.getElementById('metric-reservas').textContent = data.reservasActivas;
+            document.getElementById('metric-saldos').textContent = `$${data.saldosPendientes}`;
+            document.getElementById('metric-retenidos').textContent = `$${data.montosRetenidos}`;
+        }
+
+        async function cargarHorarios() {
+            if (usuario.rol === 'dueno') return; // Evitamos el fetch
+            const res = await fetch(`${API_URL}/admin/horarios`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const horarios = await res.json();
+            const contenedor = document.getElementById('lista-horarios');
+            contenedor.innerHTML = '';
+            horarios.forEach(h => {
+                contenedor.innerHTML += `<div class="badge bg-secondary p-2 fs-6 d-flex align-items-center">${h.hora}<button class="btn btn-sm btn-link text-danger ms-1 p-0" onclick="borrarHorario(${h.id}, '${h.hora}')">❌</button></div>`;
+            });
+        }
+
+        async function cargarReservasActivas() {
+            const res = await fetch(`${API_URL}/admin/reservas`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const reservas = await res.json();
+            const tbody = document.getElementById('tabla-reservas');
+            tbody.innerHTML = reservas.length === 0 ? '<tr><td colspan="6" class="text-center text-secondary">No hay turnos ocupados en tu zona.</td></tr>' : '';
+            reservas.forEach(r => {
+                const fecha = r.fecha.split('T')[0].split('-').reverse().join('/');
+                tbody.innerHTML += `<tr><td>${r.cancha}</td><td>${fecha}</td><td>${r.hora}</td><td>${r.cliente}</td><td>${r.saldo_pendiente > 0 ? '$'+r.saldo_pendiente : 'Pagada'}</td><td><button class="btn btn-sm btn-outline-danger" onclick="cancelarReservaAdmin(${r.id})">Cancelar</button></td></tr>`;
+            });
+        }
+
+        async function agregarHorario() {
+            const input = document.getElementById('nuevo-horario');
+            if (!input.value) return alert('Seleccioná hora');
+            const res = await fetch(`${API_URL}/admin/horarios`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ hora: input.value }) });
+            if (res.ok) { input.value = ''; cargarHorarios(); } else { alert('Error'); }
+        }
+
+        async function borrarHorario(id, hora) {
+            if (!confirm(`¿Quitar las ${hora}?`)) return;
+            const res = await fetch(`${API_URL}/admin/horarios/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+            if (res.ok) { cargarHorarios(); } else { alert('Error'); }
+        }
+
+        async function cancelarReservaAdmin(id) {
+            if (!confirm('¿Cancelar esta reserva?')) return;
+            const res = await fetch(`${API_URL}/admin/reservas/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+            const data = await res.json();
+            if (res.ok) { alert('Cancelada'); cargarDashboard(); cargarReservasActivas(); } 
+            else { alert('Error: ' + data.error); }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            cargarDashboard();
+            cargarHorarios();
+            cargarReservasActivas();
+        });
+    </script>
+</body>
+</html>

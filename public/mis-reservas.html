@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis Reservas - Padel</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            background-image: linear-gradient(rgba(15, 23, 42, 0.85), rgba(15, 23, 42, 0.85)), url('/fondo.jpg?v=3');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            background-repeat: no-repeat;
+            color: white; 
+            font-family: 'Poppins', sans-serif; 
+            min-height: 100vh; 
+            padding: 15px; 
+            margin: 0;
+        }
+        .glass-panel { background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 16px; padding: 20px; backdrop-filter: blur(5px); }
+        .card-reserva { background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 12px; margin-bottom: 15px; padding: 20px; backdrop-filter: blur(5px); }
+    </style>
+</head>
+<body class="container py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4 gap-2">
+        <h2 style="text-shadow: 1px 1px 3px #000;">📋 Mis Reservas</h2>
+        <a href="/" class="btn btn-outline-light btn-sm">Volver al Inicio</a>
+    </div>
+
+    <div id="lista-reservas" class="row"></div>
+
+    <script>
+        const API_URL = '/api';
+        const token = localStorage.getItem('token');
+
+        if (!token) {
+            window.location.href = '/login.html';
+        }
+
+        async function cargarReservas() {
+            try {
+                const res = await fetch(`${API_URL}/mis-reservas`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const reservas = await res.json();
+                const contenedor = document.getElementById('lista-reservas');
+                
+                if (reservas.length === 0) {
+                    contenedor.innerHTML = '<div class="col-12"><p class="text-warning">No tenés reservas activas.</p></div>';
+                    return;
+                }
+
+                contenedor.innerHTML = ''; 
+
+                reservas.forEach(r => {
+                    const fechaFormateada = r.fecha.split('T')[0].split('-').reverse().join('/');
+
+                    const div = document.createElement('div');
+                    div.className = 'col-12 col-md-6';
+                    div.innerHTML = `
+                        <div class="card-reserva">
+                            <h5 class="text-success fw-bold">${r.cancha}</h5>
+                            <p class="mb-1">Fecha: <strong>${fechaFormateada}</strong> a las <strong>${r.hora}</strong></p>
+                            <p class="mb-1">Total: $${r.monto_total} | Pagado: $${r.monto_pagado}</p>
+                            ${r.saldo_pendiente > 0 
+                                ? `<p class="text-danger mb-2">Saldo Pendiente: $${r.saldo_pendiente}</p>
+                                   <button class="btn btn-warning btn-sm me-2" onclick="pagarSaldo(${r.id})">Pagar Saldo</button>` 
+                                : `<p class="text-success mb-2">¡Pagada en su totalidad!</p>`}
+                            <button class="btn btn-outline-danger btn-sm" onclick="cancelarReserva(${r.id})">Cancelar</button>
+                        </div>
+                    `;
+                    contenedor.appendChild(div);
+                });
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        async function pagarSaldo(id) {
+            if (!confirm('¿Simular el pago del saldo pendiente?')) return;
+            const res = await fetch(`${API_URL}/mis-reservas/${id}/pagar`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (res.ok) { alert('Saldo pagado'); cargarReservas(); } 
+            else { alert('Error: ' + data.error); }
+        }
+
+        async function cancelarReserva(id) {
+            if (!confirm('Atención: Las cancelaciones no tienen devolución. ¿Continuar?')) return;
+            const res = await fetch(`${API_URL}/mis-reservas/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (res.ok) { alert(data.mensaje); cargarReservas(); } 
+            else { alert('Error: ' + data.error); }
+        }
+
+        document.addEventListener('DOMContentLoaded', cargarReservas);
+    </script>
+</body>
+</html>

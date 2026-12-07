@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión - Padel Reservas</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { 
+            background-image: linear-gradient(rgba(15, 23, 42, 0.8), rgba(15, 23, 42, 0.8)), url('/fondo.jpg?v=3');
+            background-size: cover; background-position: center; background-attachment: fixed; background-repeat: no-repeat;
+            color: white; font-family: 'Poppins', sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; margin: 0; 
+        }
+        .glass-panel { background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 16px; padding: 30px; width: 100%; max-width: 400px; backdrop-filter: blur(10px); box-shadow: 0 8px 32px 0 rgba(0,0,0,0.5); }
+        .form-control { background: rgba(15, 23, 42, 0.8); color: white; border: 1px solid rgba(255, 255, 255, 0.3); padding: 10px; }
+        .form-control:focus { background: rgba(15, 23, 42, 0.9); color: white; border-color: #10b981; box-shadow: none; }
+        .btn-custom { background: #10b981; color: white; font-weight: bold; padding: 10px; border: none; }
+        .btn-custom:hover { background: #059669; color: white; }
+    </style>
+</head>
+<body>
+    <div class="glass-panel">
+        <h2 class="text-center mb-4">🎾 Iniciar Sesión</h2>
+        <div id="mensaje"></div>
+        <form id="form-login">
+            <div class="mb-3">
+                <label>Email</label>
+                <input type="email" id="email" class="form-control" required>
+            </div>
+            <div class="mb-3">
+                <label>Contraseña</label>
+                <input type="password" id="password" class="form-control" required>
+            </div>
+            <button type="submit" class="btn btn-custom w-100 mb-3">Ingresar</button>
+        </form>
+        <p class="text-center small">¿No tenés cuenta? <a href="/registro.html" class="text-success">Registrate acá</a></p>
+        <p class="text-center small"><a href="/" class="text-secondary">Volver al inicio</a></p>
+    </div>
+
+    <script>
+        document.getElementById('form-login').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const divMensaje = document.getElementById('mensaje');
+
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    localStorage.setItem('token', data.token);
+                    localStorage.setItem('usuario', JSON.stringify(data.usuario));
+                    
+                    if (data.usuario.rol === 'admin') {
+                        window.location.href = '/admin.html'; 
+                    } else {
+                        window.location.href = '/';
+                    }
+                } else {
+                    divMensaje.innerHTML = `<div class="alert alert-danger">${data.error}</div>`;
+                }
+            } catch (error) {
+                divMensaje.innerHTML = `<div class="alert alert-danger">Error de red</div>`;
+            }
+        });
+    </script>
+</body>
+</html>
