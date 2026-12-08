@@ -18,7 +18,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Inicializar la IA de Google
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
-// Configuración de la base de datos para TiDB Cloud (SSL obligatorio)
+// Configuración de la base de datos para TiDB Cloud (SSL OBLIGATORIO)
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
   user: process.env.DB_USER,
@@ -31,9 +31,7 @@ const pool = mysql.createPool({
   }
 });
 
-// ============================================
 // MIDDLEWARES
-// ============================================
 function verificarToken(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
@@ -66,16 +64,24 @@ app.post('/api/chat', async (req, res) => {
 
 // RUTAS PÚBLICAS
 app.get('/api/ciudades', async (req, res) => {
-  const [rows] = await pool.query('SELECT * FROM ciudades');
-  res.json(rows);
+  try {
+    const [rows] = await pool.query('SELECT * FROM ciudades');
+    res.json(rows);
+  } catch (error) {
+    console.error(error); res.status(500).json({ error: 'Error al conectar a la BD' });
+  }
 });
 
 app.get('/api/buscar-canchas', async (req, res) => {
-  const { ciudad_id, fecha } = req.query;
-  const [canchas] = await pool.query('SELECT id, nombre, precio_hora FROM canchas WHERE ciudad_id = ? AND activa = 1', [ciudad_id]);
-  const [horarios] = await pool.query("SELECT TIME_FORMAT(hora, '%H:%i') AS hora FROM horarios ORDER BY hora");
-  const [turnosOcupados] = await pool.query("SELECT cancha_id, TIME_FORMAT(hora_inicio, '%H:%i') AS hora FROM turnos WHERE fecha = ? AND estado = 'ocupado'", [fecha]);
-  res.json({ fecha, canchas, horarios: horarios.map(h => h.hora), turnosOcupados });
+  try {
+    const { ciudad_id, fecha } = req.query;
+    const [canchas] = await pool.query('SELECT id, nombre, precio_hora FROM canchas WHERE ciudad_id = ? AND activa = 1', [ciudad_id]);
+    const [horarios] = await pool.query("SELECT TIME_FORMAT(hora, '%H:%i') AS hora FROM horarios ORDER BY hora");
+    const [turnosOcupados] = await pool.query("SELECT cancha_id, TIME_FORMAT(hora_inicio, '%H:%i') AS hora FROM turnos WHERE fecha = ? AND estado = 'ocupado'", [fecha]);
+    res.json({ fecha, canchas, horarios: horarios.map(h => h.hora), turnosOcupados });
+  } catch (error) {
+    console.error(error); res.status(500).json({ error: 'Error al buscar' });
+  }
 });
 
 app.post('/api/registro', async (req, res) => {
@@ -85,22 +91,29 @@ app.post('/api/registro', async (req, res) => {
     const hash = await bcrypt.hash(password, salt);
     await pool.query('INSERT INTO usuarios (nombre, email, password_hash, rol) VALUES (?, ?, ?, "cliente")', [nombre, email, hash]);
     res.status(201).json({ mensaje: 'Registrado' });
-  } catch (e) { res.status(409).json({ error: 'Email ya registrado' }); }
+  } catch (e) { 
+    console.error(e);
+    res.status(409).json({ error: 'Email ya registrado' }); 
+  }
 });
 
 app.post('/api/login', async (req, res) => {
   const { email, password } = req.body;
-  const [users] = await pool.query('SELECT * FROM usuarios WHERE email = ?', [email]);
-  if (users.length === 0) return res.status(401).json({ error: 'Credenciales incorrectas' });
-  const valida = await bcrypt.compare(password, users[0].password_hash);
-  if (!valida) return res.status(401).json({ error: 'Credenciales incorrectas' });
-  
-  const token = jwt.sign({ 
-      id: users[0].id, nombre: users[0].nombre, email: users[0].email, 
-      rol: users[0].rol, ciudad_id: users[0].ciudad_id
-  }, process.env.JWT_SECRET, { expiresIn: '2h' });
-  
-  res.json({ token, usuario: { id: users[0].id, nombre: users[0].nombre, rol: users[0].rol, ciudad_id: users[0].ciudad_id } });
+  try {
+    const [users] = await pool.query('SELECT * FROM usuarios WHERE email = ?', [email]);
+    if (users.length === 0) return res.status(401).json({ error: 'Credenciales incorrectas' });
+    const valida = await bcrypt.compare(password, users[0].password_hash);
+    if (!valida) return res.status(401).json({ error: 'Credenciales incorrectas' });
+    
+    const token = jwt.sign({ 
+        id: users[0].id, nombre: users[0].nombre, email: users[0].email, 
+        rol: users[0].rol, ciudad_id: users[0].ciudad_id
+    }, process.env.JWT_SECRET, { expiresIn: '2h' });
+    
+    res.json({ token, usuario: { id: users[0].id, nombre: users[0].nombre, rol: users[0].rol, ciudad_id: users[0].ciudad_id } });
+  } catch (error) {
+    console.error(error); res.status(500).json({ error: 'Error en el servidor' });
+  }
 });
 
 app.post('/api/reservar', verificarToken, async (req, res) => {
@@ -149,8 +162,10 @@ app.post('/api/reservar', verificarToken, async (req, res) => {
 });
 
 app.get('/api/mis-reservas', verificarToken, async (req, res) => {
-  const [reservas] = await pool.query(`SELECT r.id, r.monto_total, r.monto_pagado, r.saldo_pendiente, r.estado, c.nombre AS cancha, t.fecha, TIME_FORMAT(t.hora_inicio, '%H:%i') AS hora FROM reservas r JOIN turnos t ON r.turno_id = t.id JOIN canchas c ON t.cancha_id = c.id WHERE r.usuario_id = ? AND r.estado = 'confirmada' ORDER BY t.fecha DESC`, [req.usuario.id]);
-  res.json(reservas);
+  try {
+    const [reservas] = await pool.query(`SELECT r.id, r.monto_total, r.monto_pagado, r.saldo_pendiente, r.estado, c.nombre AS cancha, t.fecha, TIME_FORMAT(t.hora_inicio, '%H:%i') AS hora FROM reservas r JOIN turnos t ON r.turno_id = t.id JOIN canchas c ON t.cancha_id = c.id WHERE r.usuario_id = ? AND r.estado = 'confirmada' ORDER BY t.fecha DESC`, [req.usuario.id]);
+    res.json(reservas);
+  } catch (error) { res.status(500).json({ error: 'Error' }); }
 });
 
 app.post('/api/mis-reservas/:id/pagar', verificarToken, async (req, res) => {
@@ -177,9 +192,7 @@ app.delete('/api/mis-reservas/:id', verificarToken, async (req, res) => {
   } catch (error) { await connection.rollback(); res.status(400).json({ error: error.message }); } finally { connection.release(); }
 });
 
-// ============================================
 // RUTAS ADMIN Y DUEÑO
-// ============================================
 app.get('/api/admin/dashboard', verificarToken, soloAdminODueno, async (req, res) => {
   try {
     const hoy = new Date().toISOString().split('T')[0];
@@ -246,5 +259,6 @@ app.delete('/api/admin/horarios/:id', verificarToken, async (req, res) => {
   } catch (error) { res.status(500).json({ error: 'Error' }); }
 });
 
+// ESCUCHAR EN 0.0.0.0 PARA RENDER
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => { console.log(`Servidor corriendo en http://localhost:${PORT}`); });
+app.listen(PORT, '0.0.0.0', () => { console.log(`Servidor corriendo en el puerto ${PORT}`); });
